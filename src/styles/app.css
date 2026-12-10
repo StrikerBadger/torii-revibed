@@ -1603,86 +1603,171 @@ button {
   filter: brightness(1.06);
 }
 
-.inline-snippet-picker {
-  width: 100%;
-  background: var(--bg-surface);
-  border: 1.5px solid var(--sync-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: 12px 14px;
-  margin: 6px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  animation: fadeSlideDown 0.14s ease-out;
+/* ==================== INTERACTIVE SNIPPET LINE PICKER MODAL ==================== */
+.snippet-picker-modal {
+  max-width: 720px;
+  max-height: 84dvh;
 }
 
-.inline-snippet-picker-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.snippet-picker-banner {
+  padding: 9px 16px;
   font-size: 12.5px;
-  color: var(--text-primary);
-}
-
-.inline-snippet-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.inline-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.inline-field select,
-.inline-field input {
+  line-height: 1.45;
+  color: var(--text-secondary);
   background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xs);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 5px 8px;
-  min-width: 120px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
-.inline-field.narrow input {
-  width: 72px;
-  min-width: 72px;
+.snippet-picker-banner.has-selection {
+  background: var(--sync-bg);
+  color: var(--sync-text);
+  border-bottom-color: var(--sync-border);
 }
 
-.inline-snippet-preview {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-code);
-  border: 1px solid var(--border-subtle);
+.snippet-picker-banner code {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  line-height: 1.48;
-  max-height: 140px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.snippet-picker-code-scroll {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+  background: var(--bg-code);
+  -webkit-overflow-scrolling: touch;
+}
+
+.snippet-picker-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: max-content;
+  width: 100%;
+  padding: 6px 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.picker-line-row {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 3px 14px 3px 8px;
+  gap: 8px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background 0.1s ease, border-color 0.1s ease;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--text-primary);
 }
 
-.inline-preview-row {
-  display: flex;
-  gap: 10px;
-  white-space: pre;
+.picker-line-row:hover {
+  background: var(--bg-hover);
 }
 
-.inline-preview-ln {
-  color: var(--text-muted);
-  user-select: none;
+.picker-line-row.selected {
+  background: var(--sync-bg);
+  border-left-color: var(--sync-accent);
+}
+
+.picker-line-row.selected.boundary {
+  border-left-color: var(--torii-600);
+}
+
+.picker-line-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ffffff;
+}
+
+.picker-line-row.selected .picker-line-check {
+  background: var(--sync-accent);
+  border-color: var(--sync-accent);
+}
+
+.picker-line-num {
   min-width: 24px;
   text-align: right;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.picker-line-row.selected .picker-line-num {
+  color: var(--sync-text);
+  font-weight: 700;
+}
+
+.picker-line-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 34px;
+  flex-shrink: 0;
+}
+
+.picker-cov-chip {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.picker-cov-chip.forked {
+  background: var(--fork-bg);
+  color: var(--fork-text);
+  border-color: var(--fork-border);
+}
+
+.picker-line-code {
+  white-space: pre;
+  flex: 1;
+}
+
+.snippet-picker-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .snippet-picker-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .snippet-picker-modal {
+    max-width: 100%;
+    max-height: 90dvh;
+    height: 88dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+  }
+
+  .picker-line-row {
+    min-height: 36px;
+    padding: 5px 12px 5px 8px;
+    font-size: 13px;
+  }
+
+  .picker-line-check {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 /* ==================== MOBILE 2-TAB WORKSPACE BAR ==================== */

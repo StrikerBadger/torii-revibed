@@ -1,11 +1,6 @@
-import { BookOpen, Code2, Eye, EyeOff, Plus, Type, X } from 'lucide-react';
+import { BookOpen, Code2, Eye, EyeOff, Type } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import {
-  getProgramSnapshot,
-  getSnippetDisplay,
-  getSnippetNumberMap,
-  splitLines,
-} from '../engine/selectors';
+import { getProgramSnapshot, getSnippetDisplay, getSnippetNumberMap } from '../engine/selectors';
 import type {
   CellId,
   ExecutionResult,
@@ -16,6 +11,7 @@ import type {
 import { OutputCell } from './OutputCell';
 import type { ReferenceSelection } from './ReferencePane';
 import { SnippetCell } from './SnippetCell';
+import { SnippetPickerModal } from './SnippetPickerModal';
 import { TextCell } from './TextCell';
 
 export interface TutorialPaneProps {
@@ -45,201 +41,53 @@ export interface TutorialPaneProps {
 
 interface InsertBetweenSlotProps {
   insertIndex: number;
-  doc: TutorialDocument;
-  activeRefPath: string;
   refSelection: ReferenceSelection | null;
-  isOpen: boolean;
-  onOpenPicker: () => void;
-  onClosePicker: () => void;
   onAddText: () => void;
-  onAddSnippet: (path: string, startLine: number, endLine: number) => void;
+  onOpenSnippetPicker: () => void;
   alwaysVisible?: boolean;
 }
 
 function InsertBetweenSlot({
   insertIndex,
-  doc,
-  activeRefPath,
   refSelection,
-  isOpen,
-  onOpenPicker,
-  onClosePicker,
   onAddText,
-  onAddSnippet,
+  onOpenSnippetPicker,
   alwaysVisible = false,
 }: InsertBetweenSlotProps) {
-  const defaultPath =
-    (refSelection?.nonEmpty && doc.files[refSelection.path] ? refSelection.path : activeRefPath) ||
-    doc.fileOrder[0] ||
-    '';
-  const [pickedPath, setPickedPath] = useState<string>(defaultPath);
-  const [startLine, setStartLine] = useState<number>(
-    refSelection?.nonEmpty ? refSelection.start : 1
-  );
-  const [endLine, setEndLine] = useState<number>(refSelection?.nonEmpty ? refSelection.end : 3);
-
-  const effectivePath = doc.files[pickedPath] ? pickedPath : doc.fileOrder[0] || '';
-  const file = doc.files[effectivePath];
-  const lines = useMemo(() => (file ? splitLines(file.content) : []), [file]);
-  const maxLine = Math.max(1, lines.length);
-
-  const clampedStart = Math.max(1, Math.min(startLine, maxLine));
-  const clampedEnd = Math.max(clampedStart, Math.min(endLine, maxLine));
-  const previewLines = lines.slice(clampedStart - 1, clampedEnd);
-
-  const handleOpenSnippetPicker = () => {
-    const nextPath =
-      (refSelection?.nonEmpty && doc.files[refSelection.path]
-        ? refSelection.path
-        : activeRefPath) ||
-      doc.fileOrder[0] ||
-      '';
-    const f = doc.files[nextPath];
-    const total = f ? Math.max(1, splitLines(f.content).length) : 1;
-    setPickedPath(nextPath);
-    if (refSelection?.nonEmpty && refSelection.path === nextPath) {
-      setStartLine(Math.max(1, Math.min(refSelection.start, total)));
-      setEndLine(Math.max(1, Math.min(refSelection.end, total)));
-    } else {
-      setStartLine(1);
-      setEndLine(Math.min(4, total));
-    }
-    onOpenPicker();
-  };
-
   return (
     <div
-      className={`insert-slot ${alwaysVisible ? 'always-visible' : ''} ${isOpen ? 'picker-open' : ''}`}
+      className={`insert-slot ${alwaysVisible ? 'always-visible' : ''}`}
       data-insert-index={insertIndex}
     >
-      {!isOpen ? (
-        <div className="insert-slot-bar">
-          <span className="insert-slot-line" />
-          <div className="insert-slot-actions">
-            <button
-              type="button"
-              className="insert-slot-btn"
-              onClick={onAddText}
-              title="Insert a Markdown text block here"
-            >
-              <Type size={12} />
-              <span>+ Text</span>
-            </button>
-            <button
-              type="button"
-              className="insert-slot-btn snippet-btn"
-              onClick={handleOpenSnippetPicker}
-              title={
-                refSelection?.nonEmpty
-                  ? `Insert linked snippet from ${refSelection.path} L${refSelection.start}–${refSelection.end}`
-                  : 'Insert a linked program snippet from the Reference Implementation'
-              }
-            >
-              <Code2 size={12} />
-              <span>
-                + Snippet
-                {refSelection?.nonEmpty
-                  ? ` (L${refSelection.start}${refSelection.end > refSelection.start ? `–${refSelection.end}` : ''})`
-                  : ''}
-              </span>
-            </button>
-          </div>
-          <span className="insert-slot-line" />
+      <div className="insert-slot-bar">
+        <span className="insert-slot-line" />
+        <div className="insert-slot-actions">
+          <button
+            type="button"
+            className="insert-slot-btn"
+            onClick={onAddText}
+            title="Insert a Markdown text block here"
+          >
+            <Type size={12} />
+            <span>+ Text</span>
+          </button>
+          <button
+            type="button"
+            className="insert-slot-btn snippet-btn"
+            onClick={onOpenSnippetPicker}
+            title="Pick lines from the Reference Implementation to insert as a linked snippet"
+          >
+            <Code2 size={12} />
+            <span>
+              + Snippet
+              {refSelection?.nonEmpty
+                ? ` (L${refSelection.start}${refSelection.end > refSelection.start ? `–${refSelection.end}` : ''})`
+                : ''}
+            </span>
+          </button>
         </div>
-      ) : (
-        <div className="inline-snippet-picker" onClick={(e) => e.stopPropagation()}>
-          <div className="inline-snippet-picker-head">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-              <Code2 size={14} color="var(--sync-accent)" />
-              <span>Insert Linked Program Snippet</span>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              onClick={onClosePicker}
-              aria-label="Cancel snippet insertion"
-            >
-              <X size={14} />
-            </button>
-          </div>
-
-          <div className="inline-snippet-controls">
-            <label className="inline-field">
-              <span>File</span>
-              <select
-                value={effectivePath}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setPickedPath(next);
-                  const nextTotal = doc.files[next]
-                    ? Math.max(1, splitLines(doc.files[next].content).length)
-                    : 1;
-                  setStartLine(1);
-                  setEndLine(Math.min(4, nextTotal));
-                }}
-              >
-                {doc.fileOrder.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="inline-field narrow">
-              <span>From L</span>
-              <input
-                type="number"
-                min={1}
-                max={maxLine}
-                value={startLine}
-                onChange={(e) => {
-                  const v = Math.max(1, Math.min(Number(e.target.value) || 1, maxLine));
-                  setStartLine(v);
-                  if (v > endLine) setEndLine(v);
-                }}
-              />
-            </label>
-
-            <label className="inline-field narrow">
-              <span>To L</span>
-              <input
-                type="number"
-                min={clampedStart}
-                max={maxLine}
-                value={endLine}
-                onChange={(e) => {
-                  const v = Math.max(clampedStart, Math.min(Number(e.target.value) || clampedStart, maxLine));
-                  setEndLine(v);
-                }}
-              />
-            </label>
-
-            <button
-              type="button"
-              className="btn btn-sync btn-sm"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => {
-                onAddSnippet(effectivePath, clampedStart, clampedEnd);
-                onClosePicker();
-              }}
-            >
-              <Plus size={13} />
-              Insert L{clampedStart}
-              {clampedEnd > clampedStart ? `–${clampedEnd}` : ''}
-            </button>
-          </div>
-
-          <pre className="inline-snippet-preview">
-            {previewLines.map((ln, i) => (
-              <div key={i} className="inline-preview-row">
-                <span className="inline-preview-ln">{clampedStart + i}</span>
-                <span>{ln || ' '}</span>
-              </div>
-            ))}
-          </pre>
-        </div>
-      )}
+        <span className="insert-slot-line" />
+      </div>
     </div>
   );
 }
@@ -270,7 +118,7 @@ export function TutorialPane({
 }: TutorialPaneProps) {
   const [dragCellId, setDragCellId] = useState<CellId | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [openPickerIndex, setOpenPickerIndex] = useState<number | null>(null);
+  const [pickerInsertIndex, setPickerInsertIndex] = useState<number | null>(null);
 
   const snippetNumberMap = useMemo(() => getSnippetNumberMap(doc), [doc]);
 
@@ -325,10 +173,10 @@ export function TutorialPane({
             id="add-snippet-toolbar-btn"
             type="button"
             className="btn btn-sm btn-sync"
-            onClick={() => setOpenPickerIndex(doc.cellOrder.length)}
+            onClick={() => setPickerInsertIndex(doc.cellOrder.length)}
           >
             <Code2 size={13} />
-            Add Snippet
+            + Snippet
           </button>
         </div>
       </div>
@@ -356,19 +204,15 @@ export function TutorialPane({
                 <h3>Blank Tutorial Workspace</h3>
                 <p>
                   Write your Reference Implementation in <code>{doc.meta.entryPath}</code>, then
-                  insert prose or linked code snippets right below.
+                  click <strong>+ Text</strong> or <strong>+ Snippet</strong> below to select lines
+                  and compose your tutorial.
                 </p>
               </div>
               <InsertBetweenSlot
                 insertIndex={0}
-                doc={doc}
-                activeRefPath={activeRefPath}
                 refSelection={refSelection}
-                isOpen={openPickerIndex === 0}
-                onOpenPicker={() => setOpenPickerIndex(0)}
-                onClosePicker={() => setOpenPickerIndex(null)}
                 onAddText={() => onAddTextCellAt(0)}
-                onAddSnippet={(p, s, e) => onAddSnippetAt(0, p, s, e)}
+                onOpenSnippetPicker={() => setPickerInsertIndex(0)}
                 alwaysVisible
               />
             </>
@@ -377,14 +221,9 @@ export function TutorialPane({
               {/* Slot before first cell */}
               <InsertBetweenSlot
                 insertIndex={0}
-                doc={doc}
-                activeRefPath={activeRefPath}
                 refSelection={refSelection}
-                isOpen={openPickerIndex === 0}
-                onOpenPicker={() => setOpenPickerIndex(0)}
-                onClosePicker={() => setOpenPickerIndex(null)}
                 onAddText={() => onAddTextCellAt(0)}
-                onAddSnippet={(p, s, e) => onAddSnippetAt(0, p, s, e)}
+                onOpenSnippetPicker={() => setPickerInsertIndex(0)}
               />
 
               {doc.cellOrder.map((cellId, idx) => {
@@ -525,14 +364,9 @@ export function TutorialPane({
                     {/* Hover-reveal insert slot between EVERY cell (and always visible after last cell) */}
                     <InsertBetweenSlot
                       insertIndex={slotAfterIndex}
-                      doc={doc}
-                      activeRefPath={activeRefPath}
                       refSelection={refSelection}
-                      isOpen={openPickerIndex === slotAfterIndex}
-                      onOpenPicker={() => setOpenPickerIndex(slotAfterIndex)}
-                      onClosePicker={() => setOpenPickerIndex(null)}
                       onAddText={() => onAddTextCellAt(slotAfterIndex)}
-                      onAddSnippet={(p, s, e) => onAddSnippetAt(slotAfterIndex, p, s, e)}
+                      onOpenSnippetPicker={() => setPickerInsertIndex(slotAfterIndex)}
                       alwaysVisible={idx === doc.cellOrder.length - 1}
                     />
                   </Fragment>
@@ -542,6 +376,19 @@ export function TutorialPane({
           )}
         </div>
       </div>
+
+      {pickerInsertIndex !== null && (
+        <SnippetPickerModal
+          doc={doc}
+          initialPath={activeRefPath}
+          initialSelection={refSelection}
+          insertIndex={pickerInsertIndex}
+          onInsert={(path, startLine, endLine) =>
+            onAddSnippetAt(pickerInsertIndex, path, startLine, endLine)
+          }
+          onClose={() => setPickerInsertIndex(null)}
+        />
+      )}
     </main>
   );
 }
