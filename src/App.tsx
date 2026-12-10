@@ -1,10 +1,9 @@
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, CheckCircle2, FileCode2, Info, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExportModal } from './components/ExportModal';
-import { InspectorDrawer } from './components/InspectorDrawer';
 import { MissionsDrawer } from './components/MissionsDrawer';
 import { Navbar } from './components/Navbar';
-import { ReferencePane } from './components/ReferencePane';
+import { ReferencePane, type ReferenceSelection } from './components/ReferencePane';
 import { TutorialPane } from './components/TutorialPane';
 import { WalkthroughTour } from './components/WalkthroughTour';
 import {
@@ -35,12 +34,7 @@ import type {
   SnippetId,
   TutorialDocument,
 } from './engine/types';
-import {
-  executeSnapshot,
-  getPyodideStatus,
-  loadPyodideEngine,
-  subscribePyodideStatus,
-} from './runtime/executor';
+import { executeSnapshot } from './runtime/executor';
 import { createTutorialById } from './tutorials';
 
 interface HistoryState {
@@ -61,16 +55,17 @@ export default function App() {
 
   const doc = history.present;
   const [activePath, setActivePath] = useState<string>(doc.fileOrder[0] || 'shapes.py');
+  const [refSelection, setRefSelection] = useState<ReferenceSelection | null>(null);
   const [selectedCellId, setSelectedCellId] = useState<CellId | null>(null);
   const [hoveredCellId, setHoveredCellId] = useState<CellId | null>(null);
   const [executionResults, setExecutionResults] = useState<Record<CellId, ExecutionResult>>({});
-  const [rightDrawer, setRightDrawer] = useState<'none' | 'inspector' | 'missions'>('none');
+  const [missionsOpen, setMissionsOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [notice, setNotice] = useState<ActionNotice | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [pyodideStatus, setPyodideStatus] = useState(getPyodideStatus);
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [leftPaneWidthPct, setLeftPaneWidthPct] = useState<number>(42);
   const [draggingResizer, setDraggingResizer] = useState<boolean>(false);
+  const [mobilePane, setMobilePane] = useState<'reference' | 'tutorial'>('tutorial');
 
   const [completedMissions, setCompletedMissions] = useState<string[]>(() => {
     try {
@@ -149,13 +144,6 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Subscribe to Pyodide status changes
-  useEffect(() => {
-    return subscribePyodideStatus(() => {
-      setPyodideStatus(getPyodideStatus());
-    });
-  }, []);
-
   // Persist completed missions
   useEffect(() => {
     try {
@@ -191,8 +179,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // Execute all Output cells whenever document or Pyodide readiness changes,
-  // and check auto-verified seminar missions right after outputs finish!
+  // Execute all Output cells whenever document changes and check auto-verified seminar missions
   const runAllOutputs = useCallback(
     async (targetDoc: TutorialDocument, events: MissionEvents) => {
       const outputCellIds = targetDoc.cellOrder.filter(
@@ -238,9 +225,9 @@ export default function App() {
       void runAllOutputs(doc, missionEvents);
     }, 65);
     return () => window.clearTimeout(timer);
-  }, [doc, pyodideStatus, missionEvents, runAllOutputs]);
+  }, [doc, missionEvents, runAllOutputs]);
 
-  // Split pane dragging
+  // Split pane dragging (desktop)
   useEffect(() => {
     if (!draggingResizer) return;
     const onMove = (e: MouseEvent) => {
@@ -262,20 +249,19 @@ export default function App() {
     const fresh = createTutorialById(id);
     setHistory({ past: [], present: fresh, future: [] });
     setActivePath(fresh.fileOrder[0] || '');
+    setRefSelection(null);
     setSelectedCellId(null);
     setHoveredCellId(null);
-    if (id === 'design-flaws-lab' && rightDrawer === 'none') {
-      setRightDrawer('inspector');
+    if (id === 'design-flaws-lab') {
       showNotice({
         tone: 'warning',
-        message:
-          'Loaded Design Flaws Lab & opened the Chunk Inspector! Try interacting with all 5 failure modes.',
+        message: 'Loaded Design Flaws Lab! Try interacting with all 5 structural failure modes.',
       });
     } else if (id === 'empty-scratchpad') {
       showNotice({
         tone: 'info',
         message:
-          'Blank Tutorial ready! Write code in main.py on the left, select lines, and click "+ Add Snippet".',
+          'Blank Tutorial ready! Write code in main.py, then add linked snippets or text between any cells.',
       });
     } else {
       setNotice(null);
@@ -286,25 +272,68 @@ export default function App() {
     const fresh = createTutorialById(doc.meta.id);
     setHistory({ past: [], present: fresh, future: [] });
     setActivePath(fresh.fileOrder[0] || '');
+    setRefSelection(null);
     showNotice({ tone: 'info', message: `Reset "${fresh.meta.title}" to its initial state.` });
   };
 
   const handleJumpToCell = (cellId: CellId) => {
     setSelectedCellId(cellId);
-    const el = document.getElementById(`cell-${cellId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setMobilePane('tutorial');
+    window.setTimeout(() => {
+      const el = document.getElementById(`cell-${cellId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 50);
+  };
+
+  const handleFocusReferenceFile = (path: string) => {
+    setActivePath(path);
+    if (window.innerWidth <= 900) {
+      setMobilePane('reference');
     }
   };
 
-  const handleAddSnippetFromSelection = (path: string, startLine: number, endLine: number) => {
-    const res = addSnippetFromSelection(doc, path, startLine, endLine, {
-      insertAfterCellId: selectedCellId,
-    });
+  const handleInsertSnippet = (
+    path: string,
+    startLine: number,
+    endLine: number,
+    insertAtIndex?: number
+  ) => {
+    const res = addSnippetFromSelection(
+      doc,
+      path,
+      startLine,
+      endLine,
+      typeof insertAtIndex === 'number'
+        ? { insertAtIndex }
+        : { insertAfterCellId: selectedCellId }
+    );
     if (res.notice?.message.includes('Revert Trap')) {
       setMissionEvents((ev) => ({ ...ev, triggeredRevertTrap: true }));
     }
     commitDoc(res.doc, res.notice);
+    if (res.createdCellId) {
+      setSelectedCellId(res.createdCellId);
+      setMobilePane('tutorial');
+      window.setTimeout(() => {
+        document.getElementById(`cell-${res.createdCellId}`)?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+    }
+  };
+
+  const handleAddTextCellAt = (insertIndex: number) => {
+    const res = insertTextCell(
+      doc,
+      '### New Section\nDouble-click to edit this explanation...',
+      null,
+      'prose',
+      insertIndex
+    );
+    commitDoc(res.doc);
     if (res.createdCellId) {
       setSelectedCellId(res.createdCellId);
       window.setTimeout(() => {
@@ -337,20 +366,21 @@ export default function App() {
       setActivePath(fresh.fileOrder[0]);
       setSelectedCellId(null);
     }
+    setMissionsOpen(false);
     setTourOpen(true);
   };
 
-  const handleCloseTour = () => {
+  const handleCloseTour = useCallback(() => {
     setTourOpen(false);
     try {
       localStorage.setItem(TOUR_STORAGE_KEY, '1');
     } catch {
       // ignore storage failure
     }
-  };
+  }, []);
 
   const highlightedCellId = hoveredCellId || selectedCellId;
-  const drawerOpen = rightDrawer !== 'none';
+  const snippetCount = Object.keys(doc.snippets).length;
 
   return (
     <div className="app-shell">
@@ -362,46 +392,45 @@ export default function App() {
         canRedo={history.future.length > 0}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        missionsOpen={rightDrawer === 'missions'}
+        missionsOpen={missionsOpen}
         completedMissionCount={completedMissions.length}
         totalMissionCount={SEMINAR_MISSIONS.length}
-        onToggleMissions={() =>
-          setRightDrawer((d) => (d === 'missions' ? 'none' : 'missions'))
-        }
-        inspectorOpen={rightDrawer === 'inspector'}
-        onToggleInspector={() =>
-          setRightDrawer((d) => (d === 'inspector' ? 'none' : 'inspector'))
-        }
+        onToggleMissions={() => setMissionsOpen((o) => !o)}
         onOpenExport={() => setExportOpen(true)}
         onStartTour={handleStartTour}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-        pyodideStatus={pyodideStatus}
-        onLoadPyodide={() => {
-          void loadPyodideEngine().then((ok) => {
-            showNotice(
-              ok
-                ? {
-                    tone: 'success',
-                    message: 'Upgraded Python runtime to full CPython 3.12 (Pyodide WASM)!',
-                  }
-                : {
-                    tone: 'info',
-                    message:
-                      'Pyodide CDN unavailable; continuing seamlessly with Instant Python engine.',
-                  }
-            );
-          });
-        }}
       />
 
-      <div className="workspace-main" ref={workspaceRef}>
+      {/* Mobile 2-tab switcher between Reference Implementation and Tutorial Editor */}
+      <nav className="mobile-pane-tabs" aria-label="Switch workspace view">
+        <button
+          type="button"
+          className={`mobile-pane-tab ${mobilePane === 'reference' ? 'active' : ''}`}
+          onClick={() => setMobilePane('reference')}
+        >
+          <FileCode2 size={15} />
+          <span>Reference Code</span>
+          <span className="mobile-tab-badge">{doc.fileOrder.length}</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-pane-tab ${mobilePane === 'tutorial' ? 'active' : ''}`}
+          onClick={() => setMobilePane('tutorial')}
+        >
+          <BookOpen size={15} />
+          <span>Tutorial Editor</span>
+          <span className="mobile-tab-badge">{snippetCount}</span>
+        </button>
+      </nav>
+
+      <div className={`workspace-main mobile-show-${mobilePane}`} ref={workspaceRef}>
         <div
           style={{
-            width: `${drawerOpen ? Math.min(leftPaneWidthPct, 33) : leftPaneWidthPct}%`,
+            width: `${missionsOpen ? Math.min(leftPaneWidthPct, 34) : leftPaneWidthPct}%`,
             display: 'flex',
             minWidth: 280,
-            maxWidth: drawerOpen ? '42%' : '62%',
+            maxWidth: missionsOpen ? '42%' : '62%',
           }}
           className="pane-left-shell"
         >
@@ -411,7 +440,8 @@ export default function App() {
               activePath={resolvedActivePath}
               onSelectPath={setActivePath}
               onEditFile={(path, next) => commitDoc(editReferenceFile(doc, path, next))}
-              onAddSnippetFromSelection={handleAddSnippetFromSelection}
+              onAddSnippetFromSelection={(path, s, e) => handleInsertSnippet(path, s, e)}
+              onSelectionChange={setRefSelection}
               highlightedCellId={highlightedCellId}
               onJumpToCell={handleJumpToCell}
               onHoverCell={setHoveredCellId}
@@ -428,22 +458,19 @@ export default function App() {
 
         <TutorialPane
           doc={doc}
+          activeRefPath={resolvedActivePath}
+          refSelection={refSelection}
           executionResults={executionResults}
           selectedCellId={selectedCellId}
           highlightedCellId={highlightedCellId}
           theme={theme}
           onSelectCell={setSelectedCellId}
           onHoverCell={setHoveredCellId}
-          onFocusFile={setActivePath}
-          onAddTextCell={() => {
-            const res = insertTextCell(
-              doc,
-              '### New Section\nDouble-click to edit this explanation...',
-              selectedCellId
-            );
-            commitDoc(res.doc);
-            if (res.createdCellId) setSelectedCellId(res.createdCellId);
-          }}
+          onFocusFile={handleFocusReferenceFile}
+          onAddTextCellAt={handleAddTextCellAt}
+          onAddSnippetAt={(idx, path, startLine, endLine) =>
+            handleInsertSnippet(path, startLine, endLine, idx)
+          }
           onUpdateText={(textId, md) => commitDoc(updateTextCell(doc, textId, md))}
           onEditSnippet={(snippetId: SnippetId, nextText: string) =>
             commitDoc(editSnippetText(doc, snippetId, nextText))
@@ -472,15 +499,7 @@ export default function App() {
           onMoveCell={(cellId, idx) => commitDoc(moveCell(doc, cellId, idx))}
         />
 
-        {rightDrawer === 'inspector' && (
-          <InspectorDrawer
-            doc={doc}
-            onClose={() => setRightDrawer('none')}
-            onJumpToCell={handleJumpToCell}
-          />
-        )}
-
-        {rightDrawer === 'missions' && (
+        {missionsOpen && (
           <MissionsDrawer
             currentTutorialId={doc.meta.id}
             completedIds={completedMissions}
@@ -491,7 +510,7 @@ export default function App() {
               setMissionEvents({ triggeredRevertTrap: false, usedRevertToRef: false });
               showNotice({ tone: 'info', message: 'Reset all 5 seminar missions.' });
             }}
-            onClose={() => setRightDrawer('none')}
+            onClose={() => setMissionsOpen(false)}
           />
         )}
       </div>
@@ -509,7 +528,11 @@ export default function App() {
         />
       )}
 
-      <WalkthroughTour open={tourOpen} onClose={handleCloseTour} />
+      <WalkthroughTour
+        open={tourOpen}
+        onClose={handleCloseTour}
+        onEnsureMobilePane={setMobilePane}
+      />
 
       {notice && (
         <div className={`notice-toast ${notice.tone}`} role="status">

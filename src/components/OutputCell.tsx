@@ -56,13 +56,11 @@ export function OutputCell({
 
   const hasError = Boolean(result?.error);
   const engineLabel =
-    result?.engine === 'pyodide'
-      ? 'Pyodide 3.12'
-      : result?.engine === 'mini-python'
-        ? 'Instant Python'
-        : result?.engine === 'javascript'
-          ? 'JS Sandbox'
-          : 'HTML Sandbox';
+    result?.engine === 'mini-python'
+      ? 'Python'
+      : result?.engine === 'javascript'
+        ? 'JS Sandbox'
+        : 'HTML Sandbox';
 
   return (
     <div

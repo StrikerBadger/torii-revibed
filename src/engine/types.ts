@@ -116,7 +116,7 @@ export interface ExecutionResult {
   html?: string;
   error?: string;
   durationMs: number;
-  engine: 'mini-python' | 'pyodide' | 'javascript' | 'html-sandbox';
+  engine: 'mini-python' | 'javascript' | 'html-sandbox';
   timestamp: number;
 }
 

@@ -141,6 +141,7 @@ export function addSnippetFromSelection(
   rawEndLine: number,
   options?: {
     insertAfterCellId?: CellId | null;
+    insertAtIndex?: number;
     title?: string;
     hidden?: boolean;
   }
@@ -154,9 +155,11 @@ export function addSnippetFromSelection(
   const endLine = Math.max(startLine, Math.min(rawEndLine, fileLines.length));
 
   const insertIndex =
-    options?.insertAfterCellId && doc.cellOrder.includes(options.insertAfterCellId)
-      ? doc.cellOrder.indexOf(options.insertAfterCellId) + 1
-      : doc.cellOrder.length;
+    typeof options?.insertAtIndex === 'number'
+      ? Math.max(0, Math.min(options.insertAtIndex, doc.cellOrder.length))
+      : options?.insertAfterCellId && doc.cellOrder.includes(options.insertAfterCellId)
+        ? doc.cellOrder.indexOf(options.insertAfterCellId) + 1
+        : doc.cellOrder.length;
 
   // Step 1: Split any overlapping unforked chunks at selection boundaries so we have crisp reuse
   const existingChunks = Object.values(doc.chunks)
@@ -679,7 +682,8 @@ export function insertTextCell(
   originalDoc: TutorialDocument,
   markdown: string,
   insertAfterCellId?: CellId | null,
-  variant: TextBlock['variant'] = 'prose'
+  variant: TextBlock['variant'] = 'prose',
+  insertAtIndex?: number
 ): MutationResult {
   const doc = cloneDoc(originalDoc);
   const textId = nextId('txt');
@@ -689,9 +693,11 @@ export function insertTextCell(
   doc.cells[cellId] = { id: cellId, type: 'text', contentId: textId, hidden: false };
 
   const idx =
-    insertAfterCellId && doc.cellOrder.includes(insertAfterCellId)
-      ? doc.cellOrder.indexOf(insertAfterCellId) + 1
-      : doc.cellOrder.length;
+    typeof insertAtIndex === 'number'
+      ? Math.max(0, Math.min(insertAtIndex, doc.cellOrder.length))
+      : insertAfterCellId && doc.cellOrder.includes(insertAfterCellId)
+        ? doc.cellOrder.indexOf(insertAfterCellId) + 1
+        : doc.cellOrder.length;
   doc.cellOrder.splice(idx, 0, cellId);
 
   return { doc, createdCellId: cellId };

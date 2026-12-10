@@ -55,7 +55,7 @@ export function createDesignFlawsLabTutorial(): TutorialDocument {
         type: 'text',
         variant: 'flaw',
         markdown: `## Welcome to the Torii Design Flaws Lab
-Torii's core idea — linking snippets to **line numbers in a single Reference Implementation** — is remarkably clever, yet creates **five concrete failure modes** you can trigger and inspect live below. Open the **Chunk Inspector** in the top bar while exploring!`,
+Torii's core idea — linking snippets to **line numbers in a single Reference Implementation** — is remarkably clever, yet creates **five concrete failure modes** you can trigger and inspect live below using each snippet's **Program Snapshot** tab!`,
       },
       {
         type: 'snippet',

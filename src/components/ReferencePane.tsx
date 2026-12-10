@@ -4,12 +4,20 @@ import { getReferenceCoverage } from '../engine/selectors';
 import type { CellId, TutorialDocument } from '../engine/types';
 import { CodeMirrorBox } from './CodeMirrorBox';
 
+export interface ReferenceSelection {
+  path: string;
+  start: number;
+  end: number;
+  nonEmpty: boolean;
+}
+
 export interface ReferencePaneProps {
   doc: TutorialDocument;
   activePath: string;
   onSelectPath: (path: string) => void;
   onEditFile: (path: string, nextContent: string) => void;
   onAddSnippetFromSelection: (path: string, startLine: number, endLine: number) => void;
+  onSelectionChange?: (sel: ReferenceSelection) => void;
   highlightedCellId: CellId | null;
   onJumpToCell: (cellId: CellId) => void;
   onHoverCell: (cellId: CellId | null) => void;
@@ -22,6 +30,7 @@ export function ReferencePane({
   onSelectPath,
   onEditFile,
   onAddSnippetFromSelection,
+  onSelectionChange,
   highlightedCellId,
   onJumpToCell,
   onHoverCell,
@@ -155,9 +164,10 @@ export function ReferencePane({
             showLineNumbers={true}
             lineClasses={lineClasses}
             onChange={(next) => onEditFile(activeFile.path, next)}
-            onSelectionLinesChange={(start, end, nonEmpty) =>
-              setSelection({ start, end, nonEmpty })
-            }
+            onSelectionLinesChange={(start, end, nonEmpty) => {
+              setSelection({ start, end, nonEmpty });
+              onSelectionChange?.({ path: activeFile.path, start, end, nonEmpty });
+            }}
           />
         </div>
       </div>

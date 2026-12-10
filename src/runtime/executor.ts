@@ -1,130 +1,6 @@
 import type { ExecutionResult, OutputKind, ProgramSnapshot } from '../engine/types';
 import { runMiniPython } from './miniPython';
 
-declare global {
-  interface Window {
-    loadPyodide?: (opts: { indexURL: string }) => Promise<PyodideInterface>;
-  }
-}
-
-interface PyodideInterface {
-  runPythonAsync: (code: string) => Promise<unknown>;
-  globals: {
-    set: (key: string, val: unknown) => void;
-    get: (key: string) => unknown;
-  };
-}
-
-let pyodideInstance: PyodideInterface | null = null;
-let pyodideState: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
-const listeners = new Set<() => void>();
-
-export function getPyodideStatus(): 'idle' | 'loading' | 'ready' | 'unavailable' {
-  return pyodideState;
-}
-
-export function subscribePyodideStatus(cb: () => void): () => void {
-  listeners.add(cb);
-  return () => listeners.delete(cb);
-}
-
-function notify() {
-  listeners.forEach((cb) => cb());
-}
-
-/**
- * Optionally loads full CPython 3.12 via Pyodide WebAssembly from jsDelivr CDN.
- * Non-blocking: MiniPython executes immediately in <2ms while Pyodide loads or if offline.
- */
-export async function loadPyodideEngine(): Promise<boolean> {
-  if (pyodideInstance) return true;
-  if (pyodideState === 'loading') return false;
-
-  pyodideState = 'loading';
-  notify();
-
-  try {
-    if (!window.loadPyodide) {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Pyodide CDN unreachable'));
-        document.head.appendChild(script);
-      });
-    }
-    if (window.loadPyodide) {
-      pyodideInstance = await window.loadPyodide({
-        indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-      });
-      pyodideState = 'ready';
-      notify();
-      return true;
-    }
-  } catch {
-    pyodideState = 'unavailable';
-    notify();
-  }
-  return false;
-}
-
-async function runPythonWithPyodide(code: string): Promise<ExecutionResult> {
-  const start = performance.now();
-  if (!pyodideInstance) {
-    const mini = runMiniPython(code);
-    return {
-      stdout: mini.stdout,
-      stderr: mini.stderr,
-      error: mini.error,
-      durationMs: Math.max(1, Math.round(performance.now() - start)),
-      engine: 'mini-python',
-      timestamp: Date.now(),
-    };
-  }
-
-  try {
-    pyodideInstance.globals.set('__torii_src__', code);
-    const jsonResult = await pyodideInstance.runPythonAsync(`
-import sys, io, traceback, json
-_buf_out = io.StringIO()
-_buf_err = io.StringIO()
-_old_out, _old_err = sys.stdout, sys.stderr
-sys.stdout, sys.stderr = _buf_out, _buf_err
-_err_msg = None
-try:
-    exec(compile(__torii_src__, "<snapshot>", "exec"), {})
-except Exception:
-    _err_msg = traceback.format_exc()
-finally:
-    sys.stdout, sys.stderr = _old_out, _old_err
-json.dumps({"stdout": _buf_out.getvalue(), "stderr": _buf_err.getvalue(), "error": _err_msg})
-`);
-    const parsed = JSON.parse(String(jsonResult)) as {
-      stdout: string;
-      stderr: string;
-      error: string | null;
-    };
-    return {
-      stdout: parsed.stdout,
-      stderr: parsed.stderr,
-      error: parsed.error || undefined,
-      durationMs: Math.max(1, Math.round(performance.now() - start)),
-      engine: 'pyodide',
-      timestamp: Date.now(),
-    };
-  } catch (err) {
-    return {
-      stdout: '',
-      stderr: String(err),
-      error: String(err),
-      durationMs: Math.max(1, Math.round(performance.now() - start)),
-      engine: 'pyodide',
-      timestamp: Date.now(),
-    };
-  }
-}
-
 function runJavaScript(code: string): ExecutionResult {
   const start = performance.now();
   const logs: string[] = [];
@@ -219,13 +95,12 @@ window.onerror = function(msg, src, line) {
 }
 
 /**
- * Executes a ProgramSnapshot for an Output cell.
+ * Executes a ProgramSnapshot for an Output cell using our instant in-browser Python, JS, and HTML sandboxes.
  */
 export async function executeSnapshot(
   snapshot: ProgramSnapshot,
   kind: OutputKind,
-  entryPath: string,
-  preferPyodide = true
+  entryPath: string
 ): Promise<ExecutionResult> {
   if (kind === 'html') {
     return buildHtmlPreview(snapshot);
@@ -244,10 +119,6 @@ export async function executeSnapshot(
 
   if (file.language === 'javascript') {
     return runJavaScript(file.text);
-  }
-
-  if (preferPyodide && pyodideInstance) {
-    return runPythonWithPyodide(file.text);
   }
 
   const start = performance.now();

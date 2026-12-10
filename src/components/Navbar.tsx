@@ -4,7 +4,6 @@ import {
   ChevronDown,
   Compass,
   Download,
-  GitBranch,
   Moon,
   Redo2,
   RotateCcw,
@@ -28,14 +27,10 @@ export interface NavbarProps {
   completedMissionCount: number;
   totalMissionCount: number;
   onToggleMissions: () => void;
-  inspectorOpen: boolean;
-  onToggleInspector: () => void;
   onOpenExport: () => void;
   onStartTour: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  pyodideStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
-  onLoadPyodide: () => void;
 }
 
 export function Navbar({
@@ -50,14 +45,10 @@ export function Navbar({
   completedMissionCount,
   totalMissionCount,
   onToggleMissions,
-  inspectorOpen,
-  onToggleInspector,
   onOpenExport,
   onStartTour,
   theme,
   onToggleTheme,
-  pyodideStatus,
-  onLoadPyodide,
 }: NavbarProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -183,27 +174,6 @@ export function Navbar({
             Reset
           </button>
         </div>
-
-        {currentMeta.languageLabel.includes('Python') && (
-          <button
-            type="button"
-            className="runtime-pill"
-            title={
-              pyodideStatus === 'ready'
-                ? 'Running genuine CPython 3.12 via Pyodide WebAssembly'
-                : 'Using Instant MiniPython engine. Click to load full CPython 3.12 (Pyodide WASM).'
-            }
-            onClick={pyodideStatus === 'idle' ? onLoadPyodide : undefined}
-            style={{ cursor: pyodideStatus === 'idle' ? 'pointer' : 'default' }}
-          >
-            <span className={`runtime-dot ${pyodideStatus === 'loading' ? 'loading' : ''}`} />
-            {pyodideStatus === 'ready'
-              ? 'Pyodide 3.12 WASM'
-              : pyodideStatus === 'loading'
-                ? 'Loading Pyodide...'
-                : 'Instant Python'}
-          </button>
-        )}
       </div>
 
       <div className="navbar-right">
@@ -214,8 +184,15 @@ export function Navbar({
           onClick={onToggleMissions}
           title="Open 5–10 minute auto-verified seminar missions"
         >
-          <Target size={14} color={completedMissionCount === totalMissionCount ? 'var(--output-accent)' : 'var(--torii-600)'} />
-          <span>Missions</span>
+          <Target
+            size={14}
+            color={
+              completedMissionCount === totalMissionCount
+                ? 'var(--output-accent)'
+                : 'var(--torii-600)'
+            }
+          />
+          <span className="hide-xs">Missions</span>
           <span
             className={`badge ${
               completedMissionCount === totalMissionCount ? 'badge-interactive' : 'badge-default'
@@ -224,18 +201,6 @@ export function Navbar({
           >
             {completedMissionCount}/{totalMissionCount}
           </span>
-        </button>
-
-        <button
-          id="inspector-toggle-btn"
-          type="button"
-          className={`btn btn-sm ${inspectorOpen ? 'btn-active' : ''}`}
-          onClick={onToggleInspector}
-          data-tour="inspector-btn"
-          title="Inspect Torii's internal Chunk → Version → Snapshot graph"
-        >
-          <GitBranch size={14} />
-          <span className="hide-mobile">Inspector</span>
         </button>
 
         <button
@@ -258,7 +223,7 @@ export function Navbar({
           title="Start interactive spotlight walkthrough"
         >
           <Compass size={14} />
-          <span>Tour</span>
+          <span className="hide-xs">Tour</span>
         </button>
 
         <button
