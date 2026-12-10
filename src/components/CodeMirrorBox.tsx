@@ -54,6 +54,28 @@ const darkHighlight = HighlightStyle.define([
   { tag: tags.attributeName, color: '#93c5fd' },
 ]);
 
+const lightEditorTheme = EditorView.theme(
+  {
+    '.cm-content': { caretColor: '#1c1917' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#1c1917', borderLeftWidth: '2px' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+      backgroundColor: 'rgba(37, 99, 235, 0.22)',
+    },
+  },
+  { dark: false }
+);
+
+const darkEditorTheme = EditorView.theme(
+  {
+    '.cm-content': { caretColor: '#f8fafc' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#f8fafc', borderLeftWidth: '2px' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+      backgroundColor: 'rgba(96, 165, 250, 0.32)',
+    },
+  },
+  { dark: true }
+);
+
 function getLangExtension(language: Language) {
   switch (language) {
     case 'python':
@@ -135,9 +157,10 @@ export function CodeMirrorBox({
         history(),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
         langComp.current.of(getLangExtension(language)),
-        themeComp.current.of(
-          syntaxHighlighting(theme === 'dark' ? darkHighlight : lightHighlight)
-        ),
+        themeComp.current.of([
+          theme === 'dark' ? darkEditorTheme : lightEditorTheme,
+          syntaxHighlighting(theme === 'dark' ? darkHighlight : lightHighlight),
+        ]),
         readOnlyComp.current.of(EditorState.readOnly.of(readOnly)),
         highlightActiveLine(),
         highlightActiveLineGutter(),
@@ -203,9 +226,10 @@ export function CodeMirrorBox({
   // Sync theme
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeComp.current.reconfigure(
-        syntaxHighlighting(theme === 'dark' ? darkHighlight : lightHighlight)
-      ),
+      effects: themeComp.current.reconfigure([
+        theme === 'dark' ? darkEditorTheme : lightEditorTheme,
+        syntaxHighlighting(theme === 'dark' ? darkHighlight : lightHighlight),
+      ]),
     });
   }, [theme]);
 

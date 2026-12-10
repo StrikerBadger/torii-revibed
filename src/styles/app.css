@@ -1208,6 +1208,31 @@ button {
 
 .cm-editor .cm-content {
   padding: 10px 0 !important;
+  caret-color: var(--text-primary) !important;
+}
+
+.cm-editor .cm-cursor,
+.cm-editor .cm-dropCursor {
+  border-left: 2px solid var(--text-primary) !important;
+}
+
+[data-theme='dark'] .cm-editor .cm-content {
+  caret-color: #f8fafc !important;
+}
+
+[data-theme='dark'] .cm-editor .cm-cursor,
+[data-theme='dark'] .cm-editor .cm-dropCursor {
+  border-left: 2px solid #f8fafc !important;
+}
+
+[data-theme='dark'] .cm-editor.cm-focused .cm-selectionBackground,
+[data-theme='dark'] .cm-editor .cm-selectionBackground {
+  background: rgba(96, 165, 250, 0.32) !important;
+}
+
+textarea,
+input {
+  caret-color: var(--text-primary);
 }
 
 .cm-editor .cm-line {
